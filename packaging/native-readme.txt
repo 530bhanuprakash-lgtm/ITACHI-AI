@@ -4,7 +4,8 @@ Second-year B.Tech student in Electronics and Communication, Hyderabad, Telangan
 
 Run ITACHI-Setup.exe or extract the whole portable archive and launch ITACHI.exe.
 Press Ctrl+Shift+A or say or type "go to sleep" to quit ITACHI completely.
-Press Ctrl+Alt+Z to reopen Start for API keys and permissions. Ctrl+Z also works inside ITACHI's typing box.
+Press Ctrl+Alt+Z for API keys and permissions. Press again on Start or choose Done to close Settings.
+Enter submits a key in its field. Use ITACHI Settings or portable OpenSettings.exe after quitting.
 Open Settings > About or ask "Who created you?".
 The desktop, service, settings, CLI, sounds, fonts, and small audio models are included.
 Set up large optional models in Offline. External services require your own accounts.

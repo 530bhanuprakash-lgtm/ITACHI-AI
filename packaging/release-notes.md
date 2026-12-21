@@ -1,3 +1,5 @@
+**Settings shortcuts** — Press Ctrl+Alt+Z to open Start, press again to close it, or choose Done. The installer adds an ITACHI Settings shortcut. Portable users can launch OpenSettings.exe. Enter submits an API key while its field has focus.
+
 **Ctrl+Shift+A** or **go to sleep** exits ITACHI, including its settings and local service. Open ITACHI again to resume. Use **stop listening** to end only the conversation.
 
 Press **Ctrl+Alt+Z** while ITACHI is running to reopen Settings → Start for API keys and permissions. The shortcut restores minimized settings. In ITACHI's typing box you can also use Ctrl+Z.

@@ -35,12 +35,34 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Source: "..\build\CloseItachi.exe"; Flags: dontcopy
 Source: "..\EXE\Portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
+Name: "{userprograms}\ITACHI Settings"; Filename: "{app}\OpenSettings.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\ITACHI Settings"; Filename: "{app}\OpenSettings.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{group}\ITACHI"; Filename: "{app}\ITACHI.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\ITACHI"; Filename: "{app}\ITACHI.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 [Run]
 Filename: "{app}\ITACHI.exe"; Description: "Launch ITACHI"; Flags: nowait postinstall skipifsilent
 
 [Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Shell, Shortcut: Variant;
+  Link: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  if WizardIsTaskSelected('desktopicon') then
+    Link := ExpandConstant('{autodesktop}\ITACHI Settings.lnk')
+  else
+    Link := ExpandConstant('{userprograms}\ITACHI Settings.lnk');
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Shortcut := Shell.CreateShortcut(Link);
+    Shortcut.Hotkey := 'CTRL+ALT+Z';
+    Shortcut.Save;
+  except
+    Log('Windows shortcut unavailable: ' + GetExceptionMessage);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;

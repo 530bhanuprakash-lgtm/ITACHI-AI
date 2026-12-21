@@ -55,8 +55,7 @@ public sealed partial class App : IDisposable
         if (!_unseen)
         {
             TypeHotkey();
-            if (!Native.RegisterHotKey(_hub.Handle, 9, 0x4003, 'Z'))
-                Log.Info("Ctrl+Alt+Z is taken by another application");
+            RegisterSettingsKey();
         }
         _core.Connected += on => Draw(() => { _online = on; if (on) _ = Hello(); else { _mic = false; _eye.Set(State.Ambient); _held = false; _eye.Relax(); Home(); } });
         _core.Event += (n, d) => { var c = d.ValueKind == JsonValueKind.Undefined ? d : d.Clone(); Draw(() => Event(n, c)); };
@@ -83,11 +82,54 @@ public sealed partial class App : IDisposable
         finally { Ui(() => Native.PostQuitMessage(0)); }
     }
 
+    // Explorer owns the installed shortcut while ITACHI is closed. During a
+    // session let the hub receive every press, including repeated toggles.
+    string? _settingsLink;
+    int _settingsRetries;
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(nint wnd, int id);
+    void RegisterSettingsKey()
+    {
+        try
+        {
+            var launcher = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "OpenSettings.exe"));
+            foreach (var folder in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
+            {
+                var path = Path.Combine(Environment.GetFolderPath(folder), "ITACHI Settings.lnk");
+                if (!File.Exists(path)) continue;
+                dynamic shell = Activator.CreateInstance(System.Type.GetTypeFromProgID("WScript.Shell")!)!;
+                dynamic link = shell.CreateShortcut(path);
+                if (!string.Equals((string)link.TargetPath, launcher, StringComparison.OrdinalIgnoreCase)) continue;
+                string key = ((string)link.Hotkey).ToUpperInvariant();
+                if (key != "ALT+CTRL+Z" && key != "CTRL+ALT+Z") continue;
+                _settingsLink = path;
+                link.Hotkey = "";
+                link.Save();
+                break;
+            }
+        }
+        catch (Exception e) { Log.Error("settings shortcut", e); }
+        if (!Native.RegisterHotKey(_hub.Handle, 9, 0x4003, 'Z')) _settingsRetries = 10;
+    }
+    void ReleaseSettingsKey()
+    {
+        UnregisterHotKey(_hub.Handle, 9);
+        if (_settingsLink == null || !File.Exists(_settingsLink)) return;
+        try
+        {
+            dynamic shell = Activator.CreateInstance(System.Type.GetTypeFromProgID("WScript.Shell")!)!;
+            dynamic link = shell.CreateShortcut(_settingsLink);
+            if (!string.IsNullOrEmpty((string)link.Hotkey)) return;
+            link.Hotkey = "CTRL+ALT+Z";
+            link.Save();
+        }
+        catch (Exception e) { Log.Error("restore settings shortcut", e); }
+    }
+
     static void OpenSetup()
     {
         var exe = Path.Combine(AppContext.BaseDirectory, "ItachiSettings.exe");
         if (!File.Exists(exe)) exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "app", "ItachiSettings.exe"));
-        try { Process.Start(new ProcessStartInfo(exe, "Start") { UseShellExecute = false })?.Dispose(); }
+        try { Process.Start(new ProcessStartInfo(exe, "Toggle") { UseShellExecute = false })?.Dispose(); }
         catch (Exception e) { Log.Error("open setup", e); }
     }
 
@@ -339,6 +381,11 @@ public sealed partial class App : IDisposable
             case Native.WM_HOTKEY: { var what = (int)w switch { 1 => "talk", 2 => "clear.all", 3 => "review", 4 => "approve", 5 => "decline", 6 => "hud", 7 or 8 => "type", _ => "stop" }; var at = Stopwatch.GetTimestamp(); Draw(() => { if (what == "stop" || !Late(at)) Act("keys", what); }); return 0; }
             case Native.WM_TIMER:
             {   // the old overlay once froze without leaving a trace; this one would say which half stopped
+                if (_settingsRetries > 0)
+                {
+                    if (Native.RegisterHotKey(_hub.Handle, 9, 0x4003, 'Z')) _settingsRetries = 0;
+                    else if (--_settingsRetries == 0) Log.Info("Ctrl+Alt+Z is taken by another application");
+                }
                 var t = Stopwatch.GetTimestamp(); var gap = (t - _uiBeat) / (double)Stopwatch.Frequency; _uiBeat = t; if (gap > 3) Log.Info($"window thread was silent for {gap:0.0} s");
                 var dg = (t - Volatile.Read(ref _drawBeat)) / (double)Stopwatch.Frequency; if (dg > 8) Log.Info($"render thread has been silent for {dg:0.0} s"); return 0;
             }
@@ -353,7 +400,7 @@ public sealed partial class App : IDisposable
         using var one = new Mutex(true, @"Local\" + Control, out var mine); if (!mine) return Tell(["hud.on"]);
         using var app = new App(args); Program.StayLoaded(); while (Native.GetMessage(out var m, 0, 0, 0) > 0) { Native.TranslateMessage(ref m); Native.DispatchMessage(ref m); } return 0;
     }
-    public void Dispose() { _stop = true; _wake.Set(); _thread.Join(1500); _core.Dispose(); foreach (var t in _touch.Values) t.Dispose(); _line?.Dispose(); _canvas.Dispose(); _hub.Dispose(); _s?.Dispose(); }
+    public void Dispose() { ReleaseSettingsKey(); _stop = true; _wake.Set(); _thread.Join(1500); _core.Dispose(); foreach (var t in _touch.Values) t.Dispose(); _line?.Dispose(); _canvas.Dispose(); _hub.Dispose(); _s?.Dispose(); }
 }
 
 public static class Program

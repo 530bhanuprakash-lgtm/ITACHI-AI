@@ -34,10 +34,18 @@ sealed partial class Window_
             Row("Or another way", "ChatGPT, Claude, OpenRouter, Groq, or a server of your own.", Do("Choose another AI", () => Go("AI"))), Row("Or without the internet", "Needs a strong NVIDIA graphics card and a large download.", Do("Run it on this PC", () => Go("Offline"))));
         if (ready && !voice) Put(Row("Natural voice", "Without a Gemini key I speak and listen with what is on this PC.", Do("Set up the voice", () => Go("Voice"))));
         Put(Head("2.  About you")); You_(true);
-        Put(Keys("Ctrl+Shift+A", "Quit ITACHI completely. You can also say or type “go to sleep”."));
-        Put(Head("3.  How to call me"), Keys("Ctrl+Alt+V", "Talk to me. Press it again to stop."), Keys("Ctrl+Alt+Space", "Type to me. If another program uses that key, it is Ctrl+Alt+I."), Keys("Ctrl+Alt+H", "Open or close the cockpit."), Keys("Ctrl+Alt+X", "Close everything and stop speaking."), Keys("Ctrl+Alt+Y  or  N", "Say yes or no when I ask for permission."), Keys("Ctrl+Alt+End", "Emergency stop, until you type “resume”."));
+        Put(Head("3.  How to call me"),
+            Keys("Ctrl+Alt+Z", "Open Settings. Press again on Start to close it."),
+            Keys("Ctrl+Alt+V", "Start or stop talking."),
+            Keys("Ctrl+Alt+Space", "Type a command. If unavailable, use Ctrl+Alt+I."),
+            Keys("Ctrl+Alt+H", "Show or hide the cockpit."),
+            Keys("Ctrl+Alt+P", "Open or close Controls."),
+            Keys("Ctrl+Alt+X", "Dismiss panels and stop speech. ITACHI stays running."),
+            Keys("Ctrl+Alt+Y / Ctrl+Alt+N", "Approve or decline a request."),
+            Keys("Ctrl+Alt+End", "Emergency stop. Type “resume” to allow actions again."),
+            Keys("Ctrl+Shift+A", "Quit ITACHI completely, or say “go to sleep”."));
         Put(Row("Call me by name", "The microphone then stays open on this PC, waiting for “Itachi” or “Jarvis”.", Switch("Call me by name", On("voice.wake"), Keep("voice.wake"))), Row("Start with Windows", null, Switch("Start with Windows", Startup.On, v => { Startup.Set(v == "true"); Say?.Invoke("Saved."); return Task.CompletedTask; })));
-        Put(Text("Everything here can be changed later. Type “settings” to me to come back.", 15, Mist).Gap(t: 24), Do("Done", () => { Close(); return Task.CompletedTask; }, size: 19).Gap(t: 10, b: 30));
+        Put(Text("Done closes Settings. Press Ctrl+Alt+Z to return anytime.", 15, Mist).Gap(t: 24), Do("Done", () => { Close(); return Task.CompletedTask; }, size: 19).Gap(t: 10, b: 30));
     }
     static FrameworkElement Keys(string key, string what) => Row(key, null, Text(what, 15, Mist));
 

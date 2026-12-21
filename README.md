@@ -15,14 +15,23 @@ ITACHI is a desktop assistant for Windows 10 and 11 x64. Talk or type in English
 3. Press **Ctrl+Alt+Space**, type **Who created you?** and press **Enter**. This works without an AI key. Try **Ctrl+Alt+V** after configuring voice and allowing microphone access.
 4. To keep ITACHI closed after signing in again, turn off **Start with Windows** on the Start page. Quitting preserves your startup preference.
 
+## Open, close and reopen Settings
+
+Press **Ctrl+Alt+Z** to return to **Settings → Start**. Press it again while Start is active to close Settings. A minimized window comes back, and a different settings page returns to Start.
+
+- **Done** or **Esc** closes Settings without quitting ITACHI. On Start, **Enter** also closes the window when no field or button is focused.
+- In an API key field, press **Enter** to submit the key. Wait for confirmation before closing. Use **Permissions** to review access.
+- The installer adds **ITACHI Settings** to the Start menu and optionally the desktop. Its Windows shortcut can start ITACHI after a full quit. If Windows reserves the keys, open the shortcut directly.
+- Portable users can double-click **OpenSettings.exe** in the extracted folder. The portable hotkey requires ITACHI to be running.
+
 ## Keyboard shortcuts
 
-These shortcuts work while ITACHI is running. If another app uses the same combination, only one app can register it.
+Except for the installed Settings shortcut, ITACHI must be running. Another app can reserve a shortcut first.
 
 | Shortcut | Action |
 | --- | --- |
 | **Ctrl+Shift+A** | Fully quit ITACHI, including Settings and the local service. |
-| **Ctrl+Alt+Z** | Open or restore the original setup page for API keys, voice and permissions. |
+| **Ctrl+Alt+Z** | Open or restore Start for API keys, voice and permissions. Press again on the active Start page to close Settings. |
 | **Ctrl+Fn+Z** | Inside ITACHI’s typing box, opens setup if your keyboard sends Ctrl+Z. Fn is keyboard-dependent. Use Ctrl+Alt+Z from other apps. |
 | **Ctrl+Alt+H** | Show or hide the cockpit. ITACHI keeps running. |
 | **Ctrl+Alt+P** | Toggle Controls for panels, sounds, appearance, wake listening and Close. |

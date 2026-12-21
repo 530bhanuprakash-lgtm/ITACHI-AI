@@ -28,7 +28,8 @@ run(Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe','/
 def sign(file):
     if cert := os.getenv('ITACHI_SIGN_CERT_SHA1'):
         run('signtool.exe','sign','/sha1',cert,'/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256',file)
-for exe in [stage/'ITACHI.exe',*app.glob('*.exe')]:
+run(Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe','/target:winexe','/platform:x64','/win32icon:'+str(src/'assets/itachi.ico'),'/out:'+str(stage/'OpenSettings.exe'),root/'packaging/OpenSettings.cs')
+for exe in [stage/'ITACHI.exe',stage/'OpenSettings.exe',*app.glob('*.exe')]:
     sign(exe)
 helper = root/'build/CloseItachi.exe'
 run(Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe',

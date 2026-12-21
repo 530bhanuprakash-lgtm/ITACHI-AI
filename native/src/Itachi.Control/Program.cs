@@ -17,11 +17,13 @@ static class Program
 {
     [STAThread] static void Main(string[] a)
     {
-        var first = a.FirstOrDefault() ?? "AI";
+        var toggle = a.FirstOrDefault() == "Toggle";
+        var first = toggle ? "Start" : a.FirstOrDefault() ?? "AI";
+        using var flip = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ItachiToggleSettings-" + Peer.Name);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ItachiShowSettings-" + Peer.Name);
         using var start = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ItachiShowStart-" + Peer.Name);
         using var one = new Mutex(true, @"Local\ItachiSettings-" + Peer.Name, out var mine);
-        if (!mine) { (first == "Start" ? start : show).Set(); return; }
+        if (!mine) { (toggle ? flip : first == "Start" ? start : show).Set(); return; }
         var app = new Application();
         var window = new Window_(first);
         RegisteredWaitHandle Listen(EventWaitHandle signal, bool welcome) =>
@@ -29,8 +31,10 @@ static class Program
                 window.Dispatcher.InvokeAsync(() => window.Reopen(welcome)), null, Timeout.Infinite, false);
         var onShow = Listen(show, false);
         var onStart = Listen(start, true);
+        var onToggle = ThreadPool.RegisterWaitForSingleObject(flip, (_, _) =>
+            window.Dispatcher.InvokeAsync(window.ToggleStart), null, Timeout.Infinite, false);
         try { app.Run(window); }
-        finally { onShow.Unregister(null); onStart.Unregister(null); }
+        finally { onShow.Unregister(null); onStart.Unregister(null); onToggle.Unregister(null); }
     }
 }
 
@@ -50,9 +54,23 @@ sealed partial class Window_ : Window
         var g = new Grid { Margin = new(48, 36, 32, 22) }; g.ColumnDefinitions.Add(new() { Width = new(168) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = GridLength.Auto });
         g.Children.Add(_nav); Grid.SetColumn(_scroll, 1); g.Children.Add(_scroll); Grid.SetRow(_say, 1); Grid.SetColumn(_say, 1); _say.Margin = new(0, 12, 0, 0); _say.MinHeight = 24; AutomationProperties.SetLiveSetting(_say, AutomationLiveSetting.Polite); g.Children.Add(_say); Content = g;
         Say = s => Dispatcher.Invoke(() => { _say.Text = s; }); SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; int on = 1, ground = 0x110F0D; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref ground, 4); DwmSetWindowAttribute(h, 34, ref ground, 4); };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape ||
+                (e.Key == System.Windows.Input.Key.Enter && _at == "Start" &&
+                 System.Windows.Input.Keyboard.FocusedElement is not (TextBox or PasswordBox or Button or ComboBox)))
+            { e.Handled = true; Close(); }
+        };
         _core.Event += (name, _) => { if (name == "quit") Dispatcher.InvokeAsync(Close); };
         Loaded += async (_, _) => await ConnectPage(_pages.Any(p => p.Name == first) ? first : "AI");
         Closed += (_, _) => _core.Dispose();
+    }
+
+    public void ToggleStart()
+    {
+        if (IsActive && WindowState != WindowState.Minimized && _at == "Start" && !_connecting && _core.IsConnected)
+            Close();
+        else Reopen(true);
     }
 
     public async void Reopen(bool welcome)
