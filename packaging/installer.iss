@@ -1,0 +1,37 @@
+﻿#ifndef AppVersion
+#define AppVersion "2.0.0-alpha.1"
+#endif
+[Setup]
+AppId={{83B9AB2A-128B-4E2B-A2E8-F7261063BD71}
+AppName=ITACHI
+AppVersion={#AppVersion}
+AppPublisher=ITACHI
+DefaultDirName={localappdata}\Programs\ITACHI
+DefaultGroupName=ITACHI
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+OutputDir=..\EXE\Setup
+OutputBaseFilename=ITACHI-Setup
+SetupIconFile=itachi.ico
+UninstallDisplayIcon={app}\ITACHI.exe
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+DisableWelcomePage=no
+DisableDirPage=no
+DisableProgramGroupPage=no
+CloseApplications=yes
+RestartApplications=no
+VersionInfoVersion={#NumericVersion}
+UninstallDisplayName=ITACHI
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
+[Files]
+Source: "..\EXE\Portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[Icons]
+Name: "{group}\ITACHI"; Filename: "{app}\ITACHI.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\ITACHI"; Filename: "{app}\ITACHI.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+[Run]
+Filename: "{app}\ITACHI.exe"; Description: "Launch ITACHI"; Flags: nowait postinstall skipifsilent

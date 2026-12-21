@@ -29,6 +29,15 @@ DB_PATH = DATA_DIR / "itachi.db"
 TOKEN_PATH = ROOT_DIR / ".itachi_token"
 DIST_DIR = BUNDLE_DIR / "desktop" / "dist"
 
+# Explicit override is useful for isolated diagnostics; never bundled user data.
+if os.environ.get("ITACHI_DATA_HOME"):
+    ROOT_DIR = Path(os.environ["ITACHI_DATA_HOME"]).resolve()
+    DATA_DIR = ROOT_DIR / "data"
+    DB_PATH = DATA_DIR / "itachi.db"
+    TOKEN_PATH = ROOT_DIR / ".itachi_token"
+
+_session_token = secrets.token_urlsafe(32)
+
 
 class ItachiConfig(BaseModel):
     owner_timezone: str = Field(default="Asia/Kolkata")
@@ -75,6 +84,8 @@ class HardwareSnapshot(BaseModel):
 
 def get_or_create_ipc_token() -> str:
     """Return a persistent random loopback IPC token (never logged or committed)."""
+    if getattr(sys, "frozen", False):
+        return _session_token
     env_token = os.environ.get("ITACHI_IPC_TOKEN")
     if env_token:
         return env_token.strip()

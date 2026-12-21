@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
+
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import __version__
 from .config import DB_PATH, DIST_DIR, ItachiConfig, collect_hardware_snapshot, get_or_create_ipc_token
@@ -33,6 +37,7 @@ def create_app(db_path=DB_PATH, require_auth: bool = True) -> FastAPI:
     guardian = Guardian(config)
     cortex = Cortex(config, memory, guardian)
     ipc_token = get_or_create_ipc_token()
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
     app.add_middleware(
         CORSMiddleware,
@@ -201,16 +206,17 @@ def create_app(db_path=DB_PATH, require_auth: bool = True) -> FastAPI:
         html = index_file.read_text(encoding="utf-8")
         # Inject local loopback session token directly into the served page so
         # double-clicking ITACHI.exe works immediately on any Windows laptop.
-        bootstrap = f'<script>window.__ITACHI_TOKEN__ = "{ipc_token}";</script>'
-        html = html.replace("</head>", f"{bootstrap}</head>", 1)
-        return HTMLResponse(html, status_code=200)
+        bootstrap = f'<script>window.__ITACHI_TOKEN__ = {json.dumps(ipc_token).replace("<", chr(92) + "u003c")};</script>'
+        if not os.environ.get("ITACHI_DESKTOP"):
+            html = html.replace("</head>", f"{bootstrap}</head>", 1)
+        return HTMLResponse(html, status_code=200, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
 
     @app.get("/{full_path:path}")
     def serve_static_fallback(full_path: str):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API endpoint not found")
         candidate = (DIST_DIR / full_path).resolve()
-        if str(candidate).startswith(str(DIST_DIR.resolve())) and candidate.is_file():
+        if candidate.is_relative_to(DIST_DIR.resolve()) and candidate.is_file():
             return FileResponse(str(candidate))
         index_file = DIST_DIR / "index.html"
         if index_file.is_file():
@@ -220,4 +226,5 @@ def create_app(db_path=DB_PATH, require_auth: bool = True) -> FastAPI:
     return app
 
 
-app = create_app()
+if not os.environ.get("ITACHI_DESKTOP"):
+    app = create_app()

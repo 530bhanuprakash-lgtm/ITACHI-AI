@@ -31,3 +31,9 @@ logs/
 # OS
 Thumbs.db
 .DS_Store
+
+# Distribution and isolated build tools
+EXE/
+.build-tools/
+.build-venv/
+!ITACHI.spec
