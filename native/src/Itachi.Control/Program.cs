@@ -50,6 +50,7 @@ sealed partial class Window_ : Window
         var g = new Grid { Margin = new(48, 36, 32, 22) }; g.ColumnDefinitions.Add(new() { Width = new(168) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = GridLength.Auto });
         g.Children.Add(_nav); Grid.SetColumn(_scroll, 1); g.Children.Add(_scroll); Grid.SetRow(_say, 1); Grid.SetColumn(_say, 1); _say.Margin = new(0, 12, 0, 0); _say.MinHeight = 24; AutomationProperties.SetLiveSetting(_say, AutomationLiveSetting.Polite); g.Children.Add(_say); Content = g;
         Say = s => Dispatcher.Invoke(() => { _say.Text = s; }); SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; int on = 1, ground = 0x110F0D; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref ground, 4); DwmSetWindowAttribute(h, 34, ref ground, 4); };
+        _core.Event += (name, _) => { if (name == "quit") Dispatcher.InvokeAsync(Close); };
         Loaded += async (_, _) => await ConnectPage(_pages.Any(p => p.Name == first) ? first : "AI");
         Closed += (_, _) => _core.Dispose();
     }

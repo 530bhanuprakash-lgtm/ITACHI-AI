@@ -76,6 +76,13 @@ public sealed partial class App : IDisposable
     void Disk(string what, Action a) => _disk = _disk.ContinueWith(_ => { try { a(); } catch (Exception e) { Log.Error(what, e); } }, TaskScheduler.Default);
     void Save() { var s = JsonSerializer.Serialize(_kept.ToDictionary(k => k.Key, k => new[] { k.Value.X, k.Value.Y })); Disk("positions", () => { Directory.CreateDirectory(Paths.Data); File.WriteAllText(Place, s); }); }
 
+    async Task QuitDesktop()
+    {
+        try { if (_online) await _core.Call("quit", null, 3000); }
+        catch (Exception e) { Log.Error("quit", e); }
+        finally { Ui(() => Native.PostQuitMessage(0)); }
+    }
+
     static void OpenSetup()
     {
         var exe = Path.Combine(AppContext.BaseDirectory, "ItachiSettings.exe");
@@ -186,7 +193,11 @@ public sealed partial class App : IDisposable
         if (_capTill > 0 && _now > _capTill) { _capTill = 0; _cap.To = 0; Home(); m = true; }
         if (_speakTill > 0 && _now > _speakTill) { _speakTill = 0; _levelDemo = false; _eye.Set(State.Ambient); _cap.To = 0; Home(); m = true; }
         if (_askBy > 0 && (_online || _now > _askBy)) { _askBy = 0; m = true; if (_online) Demo("today"); else { _said = "The core didn't start, so nothing here is live."; _step = ""; _cap.To = 1; _capAge = 0; _capTill = (float)_now + 10; _s.Play("warning"); Home(); } }
-        if (_exitAt > 0) { m = true; if (_now > _exitAt) { _exitAt = double.MaxValue; Ui(() => Native.PostQuitMessage(0)); } }
+        if (_exitAt > 0 && _exitAt != double.MaxValue)
+        {
+            m = true;
+            if (_now > _exitAt) { _exitAt = double.MaxValue; _ = QuitDesktop(); }
+        }
         return m | StepTask(dt);
     }
 

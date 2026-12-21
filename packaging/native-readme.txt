@@ -3,6 +3,7 @@ Creator of this edition — A. Bhanu Prakash
 Second-year B.Tech student in Electronics and Communication, Hyderabad, Telangana.
 
 Run ITACHI-Setup.exe or extract the whole portable archive and launch ITACHI.exe.
+Press Ctrl+Shift+A or say or type "go to sleep" to quit ITACHI completely.
 Press Ctrl+Alt+Z to reopen Start for API keys and permissions. Ctrl+Z also works inside ITACHI's typing box.
 Open Settings > About or ask "Who created you?".
 The desktop, service, settings, CLI, sounds, fonts, and small audio models are included.

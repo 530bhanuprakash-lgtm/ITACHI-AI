@@ -27,6 +27,7 @@ public interface IVoice
 /// <summary>Everything that exists once. Each part can be tested alone; this only introduces them to each other.</summary>
 public sealed class Kernel : IDisposable
 {
+    internal Action Quit { get; set; } = () => { };
     public IClock Clock { get; }
     public Db Db { get; }
     public EventLog Events { get; }

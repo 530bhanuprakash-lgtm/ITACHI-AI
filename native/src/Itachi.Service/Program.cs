@@ -40,7 +40,15 @@ public sealed class Host : IDisposable
         k.On("guide", a => { if (a.Bool("closed") == true) { k.Voice?.Pause(); k.Explainer.Closed(); } else if (k.Explainer.Now != null) { var at = ((int)(a.Num("tab") ?? 0), (int)(a.Num("card") ?? 0)); if (k.Voice != null) _ = k.Voice.Tour(at, "en"); else k.Explainer.Point(at.Item1, at.Item2); } return Done; });
         k.On("sharingan", a => { k.Assistant.Eye(a.Bool("on") != false); return Done; });
         k.On("stop", _ => { Emergency("a command"); return Done; }); k.On("resume", _ => { k.Guardian.Resume(Origin.Owner); return Done; });
-        k.On("quit", a => { k.Pipe.Broadcast("quit"); _ = Task.Delay(250).ContinueWith(t => _quit.TrySetResult()); return Done; });
+        int quitting = 0;
+        k.Quit = () =>
+        {
+            if (Interlocked.Exchange(ref quitting, 1) != 0) return;
+            k.Pipe.Broadcast("quit");
+            // Allow the shell, settings and requesting client to receive the final messages.
+            _ = Task.Delay(500).ContinueWith(_ => _quit.TrySetResult());
+        };
+        k.On("quit", a => { k.Quit(); return Done; });
         k.On("brief", _ => { var p = k.Plan(); var b = k.Briefer.Start(p, k.Issues(p), null, null); k.Show(b.Scene); return Task.FromResult<object?>(b.Spoken); });
 
         // What the settings window may read and change. Changes are the owner's; models can't reach these.
@@ -115,7 +123,11 @@ public sealed class Host : IDisposable
 
     public async Task Run(CancellationToken outside = default)
     {
-        using var all = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, outside); k.Pipe.Start(); if (Environment.GetEnvironmentVariable("ITACHI_NO_KEYS") == null) _keys = new Hotkeys((0x23, () => Emergency("Ctrl+Alt+End"))); Log.Info($"core ready, pid {Environment.ProcessId}, keys {_keys?.Ready}");
+        using var all = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, outside);
+        k.Pipe.Start();
+        if (Environment.GetEnvironmentVariable("ITACHI_NO_KEYS") == null)
+            _keys = new Hotkeys((3, 0x23, () => Emergency("Ctrl+Alt+End")), (6, 'A', k.Quit));
+        Log.Info($"core ready, pid {Environment.ProcessId}, keys {_keys?.Ready}");
         _ = Every(TimeSpan.FromSeconds(4), Watch, all.Token); _ = Every(TimeSpan.FromSeconds(45), Think, all.Token); _ = Every(TimeSpan.FromHours(6), Care, all.Token); _ = Every(TimeSpan.FromSeconds(1), k.Reminders.Due, all.Token);
         _ = Every(TimeSpan.FromSeconds(60), () => k.Guardian.Halted || k.Attention.Mode(k.Presence).Mode is Quiet.Gaming or Quiet.Recording ? Task.CompletedTask : k.Connectors!.SyncAll(false, all.Token), all.Token);
         using var r = outside.Register(() => _quit.TrySetResult()); await _quit.Task; _stop.Cancel(); Log.Info("core stopped");

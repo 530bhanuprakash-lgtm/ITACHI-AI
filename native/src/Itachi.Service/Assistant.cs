@@ -26,8 +26,16 @@ public sealed partial class Assistant(Kernel k)
     /// <summary>Stops thinking and speaking at once. Used by "stop", barge-in and the emergency key.</summary>
     public void Interrupt() { _run.Cancel(); k.Voice?.Hush(); k.Core("cut"); }
 
+    internal static bool IsQuit(string text) => Regex.IsMatch(text.Trim(),
+        @"^(?:itachi[,! ]+)?(?:please )?(?:go to sleep|quit itachi|exit itachi)(?: please)?[.!?]*$", RegexOptions.IgnoreCase);
+
     public async Task<Reply> Ask(string text, string via = "typed", bool speak = true, CancellationToken outer = default)
     {
+        if (via is "typed" or "voice" or "cli" && IsQuit(text))
+        {
+            k.Quit();
+            return new("Closing ITACHI.", null, "en", "quit");
+        }
         var w = Stopwatch.StartNew(); var lang = Router.Language(text); 
         // What a window fetches for itself was never said by anyone, so it stays out of the conversation the model remembers.
         var said = via != "screen"; if (said) k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'owner',$text,$lang,$via)", new { now = k.Clock.Now, text, lang, via });

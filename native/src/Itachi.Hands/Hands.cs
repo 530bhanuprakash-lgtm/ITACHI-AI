@@ -298,13 +298,16 @@ public sealed class Hotkeys : IDisposable
     [StructLayout(LayoutKind.Sequential)] struct MSG { public nint H; public uint M; public nint W, L; public uint T; public Point P; }
     uint _thread; public bool Ready { get; private set; }
 
-    /// <param name="keys">Virtual key and action; all use Ctrl+Alt.</param>
-    public Hotkeys(params (uint Vk, Action Do)[] keys)
+    public Hotkeys(params (uint Modifiers, uint Vk, Action Do)[] keys)
     {
         var up = new ManualResetEventSlim();
         var t = new Thread(() =>
         {
-            _thread = Win.GetCurrentThreadId(); Ready = true; for (int i = 0; i < keys.Length; i++) Ready &= RegisterHotKey(0, i + 1, 0x4003, keys[i].Vk); up.Set();
+            _thread = Win.GetCurrentThreadId();
+            Ready = true;
+            for (int i = 0; i < keys.Length; i++)
+                Ready &= RegisterHotKey(0, i + 1, 0x4000 | keys[i].Modifiers, keys[i].Vk);
+            up.Set();
             while (GetMessage(out var m, 0, 0, 0) > 0) if (m.M == 0x312 && m.W >= 1 && m.W <= keys.Length) keys[m.W - 1].Do();
         }) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "hotkeys" }; t.Start(); up.Wait(2000);
     }

@@ -1,15 +1,72 @@
-# ITACHI-AI
+# ITACHI AI · Windows Spatial Edition
 
-[Download Windows installer](https://github.com/530bhanuprakash-lgtm/ITACHI-AI/releases/latest/download/ITACHI-Setup.exe) · [Portable ZIP](https://github.com/530bhanuprakash-lgtm/ITACHI-AI/releases/latest/download/ITACHI-Portable.zip) · [Release notes](https://github.com/530bhanuprakash-lgtm/ITACHI-AI/releases/latest)
+ITACHI is a desktop assistant for Windows 10 and 11 x64. Talk or type in English, Hindi or Hinglish to plan your day, find files, control apps and explore a topic without leaving your desktop.
 
-**ITACHI Spatial edition by A. Bhanu Prakash**  
-Second-year B.Tech student in Electronics and Communication from Hyderabad, Telangana.
+**[Download the Windows installer](https://github.com/530bhanuprakash-lgtm/ITACHI-AI/releases/latest/download/ITACHI-Setup.exe)** · [Portable ZIP](https://github.com/530bhanuprakash-lgtm/ITACHI-AI/releases/latest/download/ITACHI-Portable.zip) · [Release notes and checksums](https://github.com/530bhanuprakash-lgtm/ITACHI-AI/releases/latest)
 
-Open **Settings → About** or ask **Who created you?** for the edition credit.
-The Windows build uses the [MIT-licensed native ITACHI project](native/LICENSE). See the [original notice](native/NOTICE.md) and [native documentation](native/README.md).
+**Need to quit?** Press **Ctrl+Shift+A** or say or type **go to sleep**. This closes ITACHI and its background service. Your computer stays awake and your data stays saved. Reopen ITACHI from the Start menu or the portable folder.
 
-Run Build_EXE.bat with the .NET 10 SDK, Git for Windows, Python 3.12 and Inno Setup 6. The previous React and Python implementation remains in desktop and core. Its data is separate. Windows builds are unsigned.
+![ITACHI desktop cockpit showing example data](native/docs/images/cockpit.jpg)
 
-Successful Windows builds from pushes to main update these download links.
+## Get started
 
-Autonomous Personal Intelligence System — AI voice, memory, computer control, creator management, proactive intelligence and cloud automation.
+1. Run **ITACHI-Setup.exe** or extract the entire portable ZIP and open **ITACHI.exe**. Keep the supporting folders together. The Windows build is unsigned and includes the .NET runtime.
+2. Press **Ctrl+Alt+Z** to open **Settings → Start**. Choose **Change** if an AI is already active. Review **Permissions** before enabling computer control or connecting accounts.
+3. Press **Ctrl+Alt+Space**, type **Who created you?** and press **Enter**. This works without an AI key. Try **Ctrl+Alt+V** after configuring voice and allowing microphone access.
+4. To keep ITACHI closed after signing in again, turn off **Start with Windows** on the Start page. Quitting preserves your startup preference.
+
+## Keyboard shortcuts
+
+These shortcuts work while ITACHI is running. If another app uses the same combination, only one app can register it.
+
+| Shortcut | Action |
+| --- | --- |
+| **Ctrl+Shift+A** | Fully quit ITACHI, including Settings and the local service. |
+| **Ctrl+Alt+Z** | Open or restore the original setup page for API keys, voice and permissions. |
+| **Ctrl+Fn+Z** | Inside ITACHI’s typing box, opens setup if your keyboard sends Ctrl+Z. Fn is keyboard-dependent. Use Ctrl+Alt+Z from other apps. |
+| **Ctrl+Alt+H** | Show or hide the cockpit. ITACHI keeps running. |
+| **Ctrl+Alt+P** | Toggle Controls for panels, sounds, appearance, wake listening and Close. |
+| **Ctrl+Alt+Space** | Open or close the typing box. If unavailable at startup, ITACHI tries **Ctrl+Alt+I**. |
+| **Ctrl+Alt+V** | Start or stop a voice conversation. |
+| **Ctrl+Alt+X** | Dismiss panels and stop speaking while keeping ITACHI available. |
+| **Ctrl+Alt+Y** / **Ctrl+Alt+N** | Approve or decline a pending request. |
+| **Ctrl+Alt+End** | Emergency stop. Type **resume** to allow actions again. |
+
+In the typing box, **Enter** sends, **Esc** cancels, **↑ / ↓** recall commands, **Home / End** jump to either end, **Ctrl+V** pastes and **Ctrl+Z** opens setup. Undo in other apps is unchanged.
+
+## What you can ask
+
+| Goal | Example |
+| --- | --- |
+| Plan the day | “What's my plan today?” |
+| Add work | “Add a task: edit the video by Friday” |
+| Save a preference | “Remember that I film on Sundays” |
+| Search local files | “Find my invoice” |
+| Launch an app | “Open Notepad” |
+| Control playback | “Next track” or “Rewind 10 seconds” |
+| Learn with visuals | “Explain black holes visually” |
+| Review configuration | “Settings” |
+| End a conversation | “Stop listening” |
+| Exit the whole app | “Go to sleep”, “Quit ITACHI” or “Exit ITACHI” |
+
+Use the exit phrase on its own. Once ITACHI has quit, it cannot hear a wake word, deliver reminders or run background tasks until reopened.
+
+## AI, voice and privacy
+
+**AI and Offline.** Choose Gemini, OpenAI, Claude, OpenRouter, Groq or an OpenAI-compatible endpoint in Settings. Bring your own key. Provider charges and limits depend on your account. Local speech and reasoning require additional model downloads. Check **Offline** for NVIDIA and runtime requirements.
+
+**Connections.** The [integration guide](native/docs/INTEGRATIONS.md) covers account setup, browser integration and phone access. Research, live information and connected services may require internet access. Review requested actions before approving them.
+
+**Your data.** The installed and portable versions share `%LOCALAPPDATA%\ITACHI\Spatial` under your Windows account. Back it up while ITACHI is closed. Keys are encrypted for your Windows account. Online requests send information to the selected provider. See [Security](native/docs/SECURITY.md) for permission boundaries.
+
+| Research with sources | Deep focus |
+| --- | --- |
+| ![Research example](native/docs/images/research.jpg) | ![Deep focus example](native/docs/images/deep-focus.jpg) |
+
+## Build and credits
+
+Double-click **Build_EXE.bat** with the .NET 10 SDK, Git for Windows, Python 3.12 and Inno Setup 6 installed. The build downloads dependencies and writes the installer, portable folder, ZIP and checksums to **EXE**. Successful release builds on `main` update the public links above.
+
+**Spatial edition by A. Bhanu Prakash**, a second-year B.Tech student in Electronics and Communication from Hyderabad, Telangana.
+
+Based on the [original ITACHI project](https://github.com/techgptoffical/ITACHI). See the [MIT license](native/LICENSE), [project notice](native/NOTICE.md) and [third-party licenses](native/docs/THIRD_PARTY_LICENSES.md). The active Windows source is in [native/src](native/src). The earlier React and Python implementation uses separate data.

@@ -4,7 +4,7 @@ using System.IO;
 using System.Reflection;
 [assembly: AssemblyCompany("A. Bhanu Prakash")]
 [assembly: AssemblyProduct("ITACHI")]
-[assembly: AssemblyVersion("2.1.2.0")]
+[assembly: AssemblyVersion("2.1.3.0")]
 class Start {
     static void Main() {
         var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app");
