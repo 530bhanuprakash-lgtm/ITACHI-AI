@@ -13,10 +13,21 @@ from zoneinfo import ZoneInfo
 import psutil
 from pydantic import BaseModel, Field
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+import sys
+
+if getattr(sys, "frozen", False):
+    # Running inside a PyInstaller standalone executable.
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    _local_app_data = os.environ.get("LOCALAPPDATA")
+    ROOT_DIR = (Path(_local_app_data) / "ITACHI") if _local_app_data else (Path.home() / ".itachi")
+else:
+    ROOT_DIR = Path(__file__).resolve().parent.parent
+    BUNDLE_DIR = ROOT_DIR
+
 DATA_DIR = ROOT_DIR / "data"
 DB_PATH = DATA_DIR / "itachi.db"
 TOKEN_PATH = ROOT_DIR / ".itachi_token"
+DIST_DIR = BUNDLE_DIR / "desktop" / "dist"
 
 
 class ItachiConfig(BaseModel):
@@ -72,6 +83,7 @@ def get_or_create_ipc_token() -> str:
         if len(token) >= 32:
             return token
     token = secrets.token_urlsafe(32)
+    TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_PATH.write_text(token, encoding="utf-8")
     return token
 

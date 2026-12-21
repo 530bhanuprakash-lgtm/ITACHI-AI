@@ -1,4 +1,10 @@
-export const API_BASE = "http://127.0.0.1:47821";
+export const API_BASE =
+  typeof window !== "undefined" &&
+  window.location.hostname === "127.0.0.1" &&
+  window.location.port !== "1420" &&
+  window.location.port !== "5173"
+    ? window.location.origin
+    : "http://127.0.0.1:47821";
 
 export type OpticalMode = "standard" | "advanced" | "original";
 
@@ -134,6 +140,11 @@ export interface ItachiConfig {
 const TOKEN_STORAGE_KEY = "itachi_ipc_token";
 
 export function getSavedToken(): string {
+  const injected =
+    typeof window !== "undefined"
+      ? (window as unknown as { __ITACHI_TOKEN__?: string }).__ITACHI_TOKEN__
+      : undefined;
+  if (injected) return injected;
   return localStorage.getItem(TOKEN_STORAGE_KEY) || "";
 }
 

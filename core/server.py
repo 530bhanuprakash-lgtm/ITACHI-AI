@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .config import DB_PATH, ItachiConfig, collect_hardware_snapshot, get_or_create_ipc_token
+from .config import DB_PATH, DIST_DIR, ItachiConfig, collect_hardware_snapshot, get_or_create_ipc_token
 from .cortex import Cortex
 from .discipline import evaluate_routine_window
 from .guardian import Guardian
@@ -182,6 +184,38 @@ def create_app(db_path=DB_PATH, require_auth: bool = True) -> FastAPI:
     @app.post("/api/content", dependencies=[Depends(verify_token)])
     def create_content(payload: ContentItemCreate) -> dict:
         return memory.add_content_item(payload).model_dump()
+
+    # --- Serve bundled desktop UI (standalone portable exe mode) ---
+    assets_dir = DIST_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/", response_class=HTMLResponse)
+    def serve_index() -> HTMLResponse:
+        index_file = DIST_DIR / "index.html"
+        if not index_file.is_file():
+            return HTMLResponse(
+                "<h1>ITACHI Core is running</h1><p>Desktop UI bundle not found. Run <code>npm.cmd run build</code> inside <code>desktop/</code>.</p>",
+                status_code=200,
+            )
+        html = index_file.read_text(encoding="utf-8")
+        # Inject local loopback session token directly into the served page so
+        # double-clicking ITACHI.exe works immediately on any Windows laptop.
+        bootstrap = f'<script>window.__ITACHI_TOKEN__ = "{ipc_token}";</script>'
+        html = html.replace("</head>", f"{bootstrap}</head>", 1)
+        return HTMLResponse(html, status_code=200)
+
+    @app.get("/{full_path:path}")
+    def serve_static_fallback(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API endpoint not found")
+        candidate = (DIST_DIR / full_path).resolve()
+        if str(candidate).startswith(str(DIST_DIR.resolve())) and candidate.is_file():
+            return FileResponse(str(candidate))
+        index_file = DIST_DIR / "index.html"
+        if index_file.is_file():
+            return serve_index()
+        raise HTTPException(status_code=404, detail="Not found")
 
     return app
 
