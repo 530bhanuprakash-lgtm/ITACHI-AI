@@ -30,6 +30,10 @@ def sign(file):
         run('signtool.exe','sign','/sha1',cert,'/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256',file)
 for exe in [stage/'ITACHI.exe',*app.glob('*.exe')]:
     sign(exe)
+helper = root/'build/CloseItachi.exe'
+run(Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe',
+    '/target:winexe','/platform:x64','/out:'+str(helper),root/'packaging/CloseItachi.cs')
+sign(helper)
 portable = out/'Portable'
 if portable.exists():
     portable.rename(stage.with_name(stage.name+'-previous'))
