@@ -1,0 +1,43 @@
+name: Windows release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and test
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE) { exit 1 }
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.7.4 -y
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          .\Build_EXE.bat auto
+      - name: Publish complete Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "windows-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $version = Get-Content EXE/Version.txt -First 1
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
+          if ($LASTEXITCODE) { exit 1 }
+          if ($head -ne $env:GITHUB_SHA) { Write-Host "A newer push is queued"; exit 0 }
+          gh release create $tag EXE/Setup/ITACHI-Setup.exe EXE/ITACHI-Portable.zip EXE/README.txt EXE/Version.txt EXE/SHA256SUMS.txt --target $env:GITHUB_SHA --title "$version (build $env:GITHUB_RUN_NUMBER)" --notes-file packaging/release-notes.md --latest
