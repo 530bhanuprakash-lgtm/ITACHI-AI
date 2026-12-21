@@ -1,5 +1,5 @@
-Windows x64 alpha build. Download **ITACHI-Setup.exe** for installation or extract the entire **ITACHI-Portable.zip** and open ITACHI.exe.
+ITACHI Spatial for Windows x64, adapted by **A. Bhanu Prakash**, a second-year B.Tech student in Electronics and Communication from Hyderabad, Telangana.
 
-**Known launch issue** — Windows Application Control blocked the unsigned application on the development laptop, including after installation. Setup and uninstall succeeded. Launch on a clean PC remains unverified. Keep Windows protections enabled.
+Download **ITACHI-Setup.exe** or extract **ITACHI-Portable.zip** and run **ITACHI.exe**. Ask “Who created you?” or open Settings → About.
 
-Cloud AI and OAuth integrations remain previews. See README.txt for data storage and SHA256SUMS.txt for file verification.
+This edition uses a separate data folder. Previous Python records remain in place. Large optional AI models require downloads and online providers require personal setup. This build is unsigned. Windows may block untrusted applications.
