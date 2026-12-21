@@ -102,6 +102,9 @@ public sealed partial class App
                     case 0x26 when _hist > 0: _text = _past[--_hist]; _at = _text.Length; Changed(); return 0;
                     case 0x28 when _hist < _past.Count: _text = ++_hist == _past.Count ? "" : _past[_hist]; _at = _text.Length; Changed(); return 0;
                     case 0x56 when ctrl: Put(Clip()); return 0;
+                    case 'Z' when ctrl:
+                        if ((l & (1 << 30)) == 0) OpenSetup();
+                        return 0;
                 }
                 break;
         }

@@ -26,7 +26,7 @@ sealed partial class Window_
     async Task Start()
     {
         var ai = await Call("ai"); var ready = ai.Bool("ready") == true; var voice = ai.Str("voice") == "gemini";
-        Put(Text("Welcome. Three short steps and I'm ready.", 19, Mist));
+        Put(Text("Press Ctrl+Alt+Z anytime ITACHI is running to return here. Select Permissions to review access.", 17, Mist));
         Put(Head("1.  Something to think with"));
         if (ready) Put(Row("Ready", ai.Bool("on") == true ? $"I think with {ai.GetProperty("providers").EnumerateArray().First(p => p.Str("id") == ai.Str("chosen")).Str("name")}." : "I think on this PC.", Do("Change", () => Go("AI"))));
         else Put(Row("The quickest way: a free Gemini key", "Sign in with a Google account, press Create API key, copy it and paste it here. The same key gives me my natural voice. On the free tier Google may use what you say and write to improve its products.", Link("Get a free key", "https://aistudio.google.com/apikey")),

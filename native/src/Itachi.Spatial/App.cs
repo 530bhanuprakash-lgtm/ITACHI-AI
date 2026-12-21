@@ -52,7 +52,12 @@ public sealed partial class App : IDisposable
         _thread.Start(); ready.Wait(); if (_eye == null) throw new InvalidOperationException("The graphics device could not be started.");
         _e.Attach(_gpu, _canvas.Root); _unseen = args.Contains("--unseen"); _rest = args.Contains("--rest"); if (!_unseen) _canvas.Show(); Native.SetTimer(_hub.Handle, 1, 1000, 0);
         if (!_unseen) foreach (var (id, vk, name) in Keys) Log.Info($"Ctrl+Alt+{name} {(Native.RegisterHotKey(_hub.Handle, id, 0x4003, vk) ? "registered" : "is taken by another application")}");
-        if (!_unseen) TypeHotkey();
+        if (!_unseen)
+        {
+            TypeHotkey();
+            if (!Native.RegisterHotKey(_hub.Handle, 9, 0x4003, 'Z'))
+                Log.Info("Ctrl+Alt+Z is taken by another application");
+        }
         _core.Connected += on => Draw(() => { _online = on; if (on) _ = Hello(); else { _mic = false; _eye.Set(State.Ambient); _held = false; _eye.Relax(); Home(); } });
         _core.Event += (n, d) => { var c = d.ValueKind == JsonValueKind.Undefined ? d : d.Clone(); Draw(() => Event(n, c)); };
         _ = Task.Run(Commands); _ = Task.Run(Senses); if (_live) _ = _core.Stay(StartCore);
@@ -70,6 +75,14 @@ public sealed partial class App : IDisposable
     /// <summary>Anything that touches a drive goes through here, in order, so a drive that stalls never stops the picture.</summary>
     void Disk(string what, Action a) => _disk = _disk.ContinueWith(_ => { try { a(); } catch (Exception e) { Log.Error(what, e); } }, TaskScheduler.Default);
     void Save() { var s = JsonSerializer.Serialize(_kept.ToDictionary(k => k.Key, k => new[] { k.Value.X, k.Value.Y })); Disk("positions", () => { Directory.CreateDirectory(Paths.Data); File.WriteAllText(Place, s); }); }
+
+    static void OpenSetup()
+    {
+        var exe = Path.Combine(AppContext.BaseDirectory, "ItachiSettings.exe");
+        if (!File.Exists(exe)) exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "app", "ItachiSettings.exe"));
+        try { Process.Start(new ProcessStartInfo(exe, "Start") { UseShellExecute = false })?.Dispose(); }
+        catch (Exception e) { Log.Error("open setup", e); }
+    }
 
     static void StartCore()
     {
@@ -311,6 +324,7 @@ public sealed partial class App : IDisposable
         {
             case Native.WM_APP: while (_ui.TryDequeue(out var a)) { try { a(); } catch (Exception e) { Log.Error("window", e); } } return 0;
             case Native.WM_APP + 1: Native.PostQuitMessage(1); return 0;
+            case Native.WM_HOTKEY when w == 9: OpenSetup(); return 0;
             case Native.WM_HOTKEY: { var what = (int)w switch { 1 => "talk", 2 => "clear.all", 3 => "review", 4 => "approve", 5 => "decline", 6 => "hud", 7 or 8 => "type", _ => "stop" }; var at = Stopwatch.GetTimestamp(); Draw(() => { if (what == "stop" || !Late(at)) Act("keys", what); }); return 0; }
             case Native.WM_TIMER:
             {   // the old overlay once froze without leaving a trace; this one would say which half stopped

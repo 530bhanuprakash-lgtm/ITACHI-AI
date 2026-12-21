@@ -1,4 +1,4 @@
-Setup now asks the installed ITACHI service to quit and waits for it to exit before replacing runtime files. This also works when the previous installation is missing its command-line utility.
+Press **Ctrl+Alt+Z** while ITACHI is running to reopen Settings → Start for API keys and permissions. The shortcut restores minimized settings. In ITACHI's typing box you can also use Ctrl+Z.
 
 ITACHI Spatial for Windows x64, adapted by **A. Bhanu Prakash**, a second-year B.Tech student in Electronics and Communication from Hyderabad, Telangana.
 

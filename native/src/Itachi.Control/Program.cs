@@ -15,7 +15,23 @@ namespace Itachi.Control;
 
 static class Program
 {
-    [STAThread] static void Main(string[] a) { using var one = new Mutex(true, @"Local\ItachiSettings-" + Peer.Name, out var mine); if (!mine) return; var app = new Application(); app.Run(new Window_(a.FirstOrDefault() ?? "AI")); }
+    [STAThread] static void Main(string[] a)
+    {
+        var first = a.FirstOrDefault() ?? "AI";
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ItachiShowSettings-" + Peer.Name);
+        using var start = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ItachiShowStart-" + Peer.Name);
+        using var one = new Mutex(true, @"Local\ItachiSettings-" + Peer.Name, out var mine);
+        if (!mine) { (first == "Start" ? start : show).Set(); return; }
+        var app = new Application();
+        var window = new Window_(first);
+        RegisteredWaitHandle Listen(EventWaitHandle signal, bool welcome) =>
+            ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
+                window.Dispatcher.InvokeAsync(() => window.Reopen(welcome)), null, Timeout.Infinite, false);
+        var onShow = Listen(show, false);
+        var onStart = Listen(start, true);
+        try { app.Run(window); }
+        finally { onShow.Unregister(null); onStart.Unregister(null); }
+    }
 }
 
 /// <summary>Everything the owner can inspect or change. It runs only while open and holds nothing itself.</summary>
@@ -34,7 +50,38 @@ sealed partial class Window_ : Window
         var g = new Grid { Margin = new(48, 36, 32, 22) }; g.ColumnDefinitions.Add(new() { Width = new(168) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = GridLength.Auto });
         g.Children.Add(_nav); Grid.SetColumn(_scroll, 1); g.Children.Add(_scroll); Grid.SetRow(_say, 1); Grid.SetColumn(_say, 1); _say.Margin = new(0, 12, 0, 0); _say.MinHeight = 24; AutomationProperties.SetLiveSetting(_say, AutomationLiveSetting.Polite); g.Children.Add(_say); Content = g;
         Say = s => Dispatcher.Invoke(() => { _say.Text = s; }); SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; int on = 1, ground = 0x110F0D; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref ground, 4); DwmSetWindowAttribute(h, 34, ref ground, 4); };
-        Loaded += async (_, _) => { try { await _core.Connect(4000); await Go(_pages.Any(p => p.Name == first) ? first : "AI"); } catch (Exception e) when (e is TimeoutException or IOException) { _page.Children.Add(Text("ITACHI isn't running. Start it, then open this window again.", 20).Gap(t: 60)); } }; Closed += (_, _) => _core.Dispose();
+        Loaded += async (_, _) => await ConnectPage(_pages.Any(p => p.Name == first) ? first : "AI");
+        Closed += (_, _) => _core.Dispose();
+    }
+
+    public async void Reopen(bool welcome)
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        if (welcome && (_at != "Start" || !_core.IsConnected)) await ConnectPage("Start");
+    }
+
+    bool _connecting;
+    async Task ConnectPage(string name)
+    {
+        if (_connecting) return;
+        _connecting = true;
+        try
+        {
+            if (!_core.IsConnected)
+            {
+                _say.Text = "Waiting for ITACHI to start…";
+                await _core.Connect(30000);
+            }
+            await Go(name);
+        }
+        catch (Exception e) when (e is TimeoutException or IOException or InvalidOperationException or OperationCanceledException)
+        {
+            _at = "";
+            _say.Text = "Couldn't reach ITACHI. Press Ctrl+Alt+Z to retry.";
+        }
+        finally { _connecting = false; }
     }
 
     async Task Go(string name)
