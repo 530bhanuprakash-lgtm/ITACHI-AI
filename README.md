@@ -72,6 +72,22 @@ Use the exit phrase on its own. Once ITACHI has quit, it cannot hear a wake word
 | --- | --- |
 | ![Research example](native/docs/images/research.jpg) | ![Deep focus example](native/docs/images/deep-focus.jpg) |
 
+## Freefall Computer-Use Integration
+
+The full open-source **Freefall** repository ([walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), MIT License) is included in [`vendor/freefall`](vendor/freefall) and connected to ITACHI Spatial through a non-invasive bridge in [`bridges/freefall`](bridges/freefall). Neither ITACHI's existing code nor Freefall's upstream source is modified.
+
+### Install & Run
+1. Make sure **Python 3.12+** is installed (and optionally [uv](https://docs.astral.sh/uv/) for faster installs).
+2. Double-click **`Start_ITACHI_Freefall.bat`** (on first run it automatically creates `vendor/freefall/.venv` and installs all pinned Freefall dependencies), **or** run setup manually:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File bridges\freefall\setup.ps1
+   ```
+3. Launch with custom options when needed:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File bridges\freefall\start_all.ps1 -Provider gemini:gemini-2.5-flash -Mode dry-run -Eye sharingan
+   ```
+   Every Freefall command also runs directly from `vendor\freefall\.venv\Scripts\freefall.exe` (e.g. `doctor`, `run`, `serve`, `mcp`). See [`bridges/freefall/README.md`](bridges/freefall/README.md) for details and safety defaults.
+
 ## Build and credits
 
 Double-click **Build_EXE.bat** with the .NET 10 SDK, Git for Windows, Python 3.12 and Inno Setup 6 installed. The build downloads dependencies and writes the installer, portable folder, ZIP and checksums to **EXE**. Successful release builds on `main` update the public links above.
