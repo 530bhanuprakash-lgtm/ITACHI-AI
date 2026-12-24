@@ -1,15 +1,21 @@
 """
-Non-invasive Freefall <-> ITACHI Spatial bridge.
+Non-invasive Freefall <-> ITACHI Spatial bridge (full Windows live client).
 
 Connects an unmodified Freefall brain (`ws://127.0.0.1:8765/v1/session`,
 protocol v1) to an unmodified ITACHI Spatial overlay
 (`\\\\.\\pipe\\ItachiSpatial-control`, current-user named pipe).
 
-Every Freefall pointer/action/draw target is rendered using ITACHI's own
-custom Dart pointer, glow ring, "ITACHI" label, and Oculus eye gaze — without
-modifying a single file inside Freefall or ITACHI's existing codebases.
+Capabilities:
+- Live change-gated Windows screen streaming (mss + Pillow, protocol v1 binary
+  frames + media.frame.meta) so Freefall actually sees your screen.
+- ITACHI's own custom Dart pointer, glow ring, "ITACHI" label, and Oculus eye
+  gaze rendered on every Freefall target/action.
+- Optional real Windows mouse/keyboard/hotkey/type execution in `--mode drive`
+  using Freefall's own unmodified `freefall.act.windows.WindowsBackend`.
+- Interactive mid-task steering: type a new command at any time while Freefall
+  is working.
 
-Zero third-party dependencies (pure Python 3.12+ standard library).
+Neither ITACHI's existing code nor Freefall's upstream source is modified.
 """
 
 from __future__ import annotations
@@ -18,12 +24,14 @@ import argparse
 import base64
 import ctypes
 import hashlib
+import io
 import json
 import os
 import re
 import socket
 import struct
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Callable
@@ -35,6 +43,7 @@ DEFAULT_MODE = "dry-run"
 ALLOWED_MODES = ("dry-run", "background", "drive", "guide")
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+MEDIA_KIND_SCREEN = 1
 
 _DRAW_VERBS = frozenset(
     {
@@ -88,6 +97,22 @@ def detect_primary_display() -> DisplayMetrics:
     return DisplayMetrics()
 
 
+def get_cursor_pos() -> tuple[float, float]:
+    """Return current Windows cursor coordinates (0, 0 on non-Windows)."""
+    if sys.platform == "win32":
+        try:
+
+            class _POINT(ctypes.Structure):
+                _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+            pt = _POINT()
+            if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
+                return float(pt.x), float(pt.y)
+        except OSError:
+            pass
+    return 0.0, 0.0
+
+
 @dataclass(frozen=True)
 class PointerAction:
     """Normalized visual action extracted from a Freefall WireCommand."""
@@ -121,7 +146,6 @@ def parse_command_line(line: str, target: dict | None = None) -> PointerAction:
     ty = float(target["y"]) if isinstance(target, dict) and "y" in target else None
 
     if verb in _SCROLL_VERBS:
-        # scroll X Y DX DY  or  scroll DX DY
         nums = [float(n) for n in re.findall(_NUM_RE, stripped)]
         if tx is not None and ty is not None:
             dy = nums[-1] if nums else 0.0
@@ -156,7 +180,6 @@ def parse_command_line(line: str, target: dict | None = None) -> PointerAction:
         return PointerAction(kind="point", x=tx, y=ty, wheel=0, is_draw=is_draw, raw_line=stripped)
 
     if verb in _CLICK_VERBS or verb in _DRAW_VERBS:
-        # Pull first numeric pair after verb (skip @id or #N or step index K).
         after = tokens[1:]
         if verb == "step" and after and after[0].isdigit():
             after = after[1:]
@@ -199,13 +222,16 @@ def compute_gaze(x: float, y: float, display: DisplayMetrics) -> tuple[float, fl
 
 
 def format_point_command(x: float, y: float, wheel: int = 0) -> str:
-    """Format ITACHI Spatial's `point <x> <y> <wheel>` pipe command."""
     return f"point {x:.1f} {y:.1f} {int(wheel)}"
 
 
 def format_gaze_command(gx: float, gy: float) -> str:
-    """Format ITACHI Spatial's `gaze <gx> <gy>` pipe command."""
     return f"gaze {gx:.3f} {gy:.3f}"
+
+
+def encode_media_frame(kind: int, ts: float, seq: int, payload: bytes) -> bytes:
+    """Pack a Freefall protocol v1 binary media frame (13-byte >BdI header)."""
+    return struct.pack(">BdI", kind & 0xFF, float(ts), int(seq) & 0xFFFFFFFF) + payload
 
 
 class SpatialPipeClient:
@@ -241,13 +267,14 @@ class SpatialPipeClient:
 
 
 class MinimalWebSocketClient:
-    """Minimal RFC 6455 loopback WebSocket client using Python stdlib only."""
+    """Thread-safe RFC 6455 loopback WebSocket client using Python stdlib only."""
 
     def __init__(self, url: str, timeout: float = 5.0) -> None:
         self.url = url
         self.timeout = timeout
         self._sock: socket.socket | None = None
         self._buf = bytearray()
+        self._send_lock = threading.Lock()
 
     def connect(self) -> None:
         parsed = urlparse(self.url)
@@ -306,24 +333,29 @@ class MinimalWebSocketClient:
         return out
 
     def _send_frame(self, opcode: int, payload: bytes) -> None:
-        assert self._sock is not None
-        mask = os.urandom(4)
-        length = len(payload)
-        header = bytearray([0x80 | (opcode & 0x0F)])
-        if length < 126:
-            header.append(0x80 | length)
-        elif length < 65536:
-            header.append(0x80 | 126)
-            header.extend(struct.pack("!H", length))
-        else:
-            header.append(0x80 | 127)
-            header.extend(struct.pack("!Q", length))
-        header.extend(mask)
-        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-        self._sock.sendall(bytes(header) + masked)
+        with self._send_lock:
+            if self._sock is None:
+                return
+            mask = os.urandom(4)
+            length = len(payload)
+            header = bytearray([0x80 | (opcode & 0x0F)])
+            if length < 126:
+                header.append(0x80 | length)
+            elif length < 65536:
+                header.append(0x80 | 126)
+                header.extend(struct.pack("!H", length))
+            else:
+                header.append(0x80 | 127)
+                header.extend(struct.pack("!Q", length))
+            header.extend(mask)
+            masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+            self._sock.sendall(bytes(header) + masked)
 
     def send_json(self, obj: dict) -> None:
         self._send_frame(0x1, json.dumps(obj, separators=(",", ":")).encode("utf-8"))
+
+    def send_binary(self, payload: bytes) -> None:
+        self._send_frame(0x2, payload)
 
     def recv_message(self) -> tuple[str, str | bytes] | None:
         """Return ('text', str) or ('binary', bytes), or None on clean close."""
@@ -341,12 +373,12 @@ class MinimalWebSocketClient:
             if mask is not None:
                 payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
 
-            if opcode == 0x8:  # close
+            if opcode == 0x8:
                 return None
-            if opcode == 0x9:  # ping
+            if opcode == 0x9:
                 self._send_frame(0xA, payload)
                 continue
-            if opcode == 0xA:  # pong
+            if opcode == 0xA:
                 continue
             if opcode == 0x1:
                 return ("text", payload.decode("utf-8"))
@@ -354,16 +386,76 @@ class MinimalWebSocketClient:
                 return ("binary", payload)
 
     def close(self) -> None:
-        if self._sock is not None:
+        sock = self._sock
+        if sock is not None:
             try:
                 self._send_frame(0x8, b"")
             except OSError:
                 pass
+            self._sock = None
             try:
-                self._sock.close()
+                sock.close()
             except OSError:
                 pass
-            self._sock = None
+
+
+class WindowsDriveExecutor:
+    """Executes real Freefall commands on Windows via Freefall's own unmodified WindowsBackend."""
+
+    def __init__(self, display: DisplayMetrics) -> None:
+        self.display = display
+        self._backend = None
+        self._parse = None
+        self._expand = None
+        self._mapping_cls = None
+        self._available = False
+        self._error: str | None = None
+        try:
+            from freefall.act.events import HeldState, plan_events
+            from freefall.act.mapping import Mapping
+            from freefall.act.windows import WindowsBackend
+            from freefall.commands import parse_line
+
+            self._backend = WindowsBackend()
+            self._parse = parse_line
+            self._expand = plan_events
+            self._mapping_cls = Mapping
+            self._held = HeldState()
+            self._available = True
+        except Exception as exc:  # pragma: no cover - optional runtime dependency
+            self._error = str(exc)
+
+    @property
+    def available(self) -> bool:
+        return self._available
+
+    def execute(self, line: str, frame_size: tuple[int, int] | None) -> tuple[bool, str]:
+        if not self._available or self._backend is None or self._parse is None or self._expand is None:
+            return False, f"drive executor unavailable: {self._error}"
+        try:
+            fw, fh = frame_size if frame_size else (self.display.width, self.display.height)
+            cmd = self._parse(line, width=fw, height=fh)
+            if cmd is None:
+                return True, "noop"
+            # Handle both Command and Parsed wrapper objects safely.
+            target_cmd = getattr(cmd, "command", cmd)
+            if target_cmd is None:
+                return True, "noop"
+            mapping = self._mapping_cls(
+                shot_w=fw,
+                shot_h=fh,
+                origin_x=0.0,
+                origin_y=0.0,
+                width_pt=float(self.display.width),
+                height_pt=float(self.display.height),
+                display_id=1,
+            )
+            events = self._expand(target_cmd, mapping, self._held)
+            for ev in events:
+                self._backend.post(ev)
+            return True, "hid-events"
+        except Exception as exc:
+            return False, str(exc)
 
 
 @dataclass
@@ -374,6 +466,8 @@ class BridgeState:
     frame_size: tuple[int, int] | None = None
     started_at: float = field(default_factory=time.monotonic)
     eye: str | None = None  # "sharingan" | "original" | None
+    interactive: bool = False
+    executor: WindowsDriveExecutor | None = None
 
     def clock(self) -> float:
         return round(max(0.0, time.monotonic() - self.started_at), 3)
@@ -386,11 +480,12 @@ def build_session_create(display: DisplayMetrics, mode: str = DEFAULT_MODE) -> d
     return {
         "type": "session.create",
         "data": {
-            "client": "ITACHI-Spatial-Bridge/1.0",
+            "client": "ITACHI-Spatial-Bridge/2.0",
             "platform": "windows",
             "modes": [mode],
             "mode": mode,
-            "input_backend": "dry-run" if mode == "dry-run" else "itachi-bridge",
+            "input_backend": "sendinput" if mode == "drive" else "dry-run",
+            "drive_consent": mode == "drive",
             "capabilities": [],
             "displays": [
                 {
@@ -403,6 +498,108 @@ def build_session_create(display: DisplayMetrics, mode: str = DEFAULT_MODE) -> d
             ],
         },
     }
+
+
+def _start_screen_streamer(
+    ws: MinimalWebSocketClient,
+    state: BridgeState,
+    stop: threading.Event,
+    max_width: int = 1280,
+    fps: float = 2.0,
+    quality: int = 68,
+) -> threading.Thread | None:
+    """Capture the Windows desktop via mss + Pillow and stream changed JPEG frames."""
+    try:
+        import mss
+        from PIL import Image
+    except ImportError:
+        print("[capture] mss/Pillow not installed; running without live screen frames.", file=sys.stderr)
+        return None
+
+    def loop() -> None:
+        seq = 0
+        last_thumb: bytes | None = None
+        last_sent = 0.0
+        interval = max(0.15, 1.0 / max(fps, 0.2))
+        mss_cls = getattr(mss, "MSS", mss.mss)
+        with mss_cls() as sct:
+            monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+            while not stop.is_set():
+                cap_ts = state.clock()
+                try:
+                    raw = sct.grab(monitor)
+                    img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+                    if img.width > max_width:
+                        new_h = max(1, int(img.height * (max_width / img.width)))
+                        img = img.resize((max_width, new_h), Image.Resampling.BILINEAR)
+                    thumb = img.resize((64, 36)).tobytes()
+                    now = time.monotonic()
+                    # Send on change, or heartbeat every 4s so the brain always has a fresh frame.
+                    if last_thumb is not None and thumb == last_thumb and (now - last_sent) < 4.0:
+                        stop.wait(interval)
+                        continue
+                    last_thumb = thumb
+                    buf = io.BytesIO()
+                    img.save(buf, format="JPEG", quality=quality)
+                    jpeg = buf.getvalue()
+                    seq += 1
+                    state.frame_size = (img.width, img.height)
+                    send_ts = state.clock()
+                    ws.send_binary(encode_media_frame(MEDIA_KIND_SCREEN, send_ts, seq, jpeg))
+                    ws.send_json(
+                        {
+                            "type": "media.frame.meta",
+                            "data": {
+                                "seq": seq,
+                                "width": img.width,
+                                "height": img.height,
+                                "display": 1,
+                                "scale": round(img.width / max(state.display.width, 1), 4),
+                                "captured": cap_ts,
+                            },
+                        }
+                    )
+                    last_sent = now
+                except OSError:
+                    break
+                except Exception as exc:
+                    print(f"[capture] frame error: {exc}", file=sys.stderr)
+                    break
+                stop.wait(interval)
+
+    t = threading.Thread(target=loop, daemon=True, name="freefall-screen-streamer")
+    t.start()
+    return t
+
+
+def _start_stdin_steer(ws: MinimalWebSocketClient, stop: threading.Event) -> threading.Thread:
+    """Allow typing a command at any time (even mid-task) to steer Freefall."""
+
+    def loop() -> None:
+        while not stop.is_set():
+            try:
+                line = sys.stdin.readline()
+            except (OSError, ValueError):
+                break
+            if not line:
+                break
+            text = line.strip()
+            if not text:
+                continue
+            if text.lower() in ("/quit", "/exit"):
+                stop.set()
+                ws.close()
+                break
+            try:
+                ws.send_json({"type": "input.text.append", "data": {"text": text}})
+                ws.send_json({"type": "input.audio.end", "data": {}})
+                print(f"[you] -> {text}")
+            except OSError:
+                break
+
+    t = threading.Thread(target=loop, daemon=True, name="freefall-stdin-steer")
+    t.start()
+    return t
 
 
 def handle_envelope(
@@ -460,14 +657,30 @@ def handle_envelope(
             else:
                 via = "noop"
 
-            results.append(
-                {
-                    "cmd_id": cmd_id,
-                    "ok": True,
-                    "at": state.clock(),
-                    "observed": {"via": via, "planned": [line]},
-                }
-            )
+            ok = True
+            error: str | None = None
+            if (
+                state.mode == "drive"
+                and state.executor is not None
+                and not action.is_draw
+                and action.kind != "clear"
+            ):
+                ok, info = state.executor.execute(line, state.frame_size)
+                if ok:
+                    via = info
+                else:
+                    error = info
+                    log(f"[drive] failed `{line}`: {error}")
+
+            entry: dict = {
+                "cmd_id": cmd_id,
+                "ok": ok,
+                "at": state.clock(),
+                "observed": {"via": via, "planned": [line]},
+            }
+            if error:
+                entry["error"] = error
+            results.append(entry)
 
         if ws_send is not None and results:
             ws_send({"type": "computer.command.results", "data": {"results": results}})
@@ -492,12 +705,20 @@ def handle_envelope(
     if ev_type == "confirm.request":
         confirm_id = str(data.get("confirm_id", ""))
         summary = data.get("summary") or data.get("line") or confirm_id
-        log(f"[safety] confirm.request denied automatically (bridge has no interactive prompt): {summary}")
+        approved = False
+        if state.interactive and sys.stdin.isatty():
+            try:
+                ans = input(f"[safety] Allow `{summary}`? [y/N]: ").strip().lower()
+                approved = ans in ("y", "yes")
+            except (EOFError, KeyboardInterrupt):
+                approved = False
+        else:
+            log(f"[safety] confirm.request denied automatically (non-interactive): {summary}")
         if ws_send is not None and confirm_id:
             ws_send(
                 {
                     "type": "confirm.reply",
-                    "data": {"confirm_id": confirm_id, "approved": False},
+                    "data": {"confirm_id": confirm_id, "approved": approved},
                 }
             )
         return emitted
@@ -521,23 +742,61 @@ def run_bridge(
     eye: str | None = None,
     send_text: str | None = None,
     once: bool = False,
+    capture: bool = True,
+    fps: float = 2.0,
+    interactive: bool = False,
 ) -> int:
-    """Connect to Freefall's WebSocket and bridge visual events into ITACHI Spatial."""
+    """Connect to Freefall's WebSocket and bridge screen, input, and ITACHI visuals."""
     display = detect_primary_display()
     spatial = SpatialPipeClient(pipe_name=pipe_name)
-    state = BridgeState(display=display, mode=mode, eye=eye)
+    executor = WindowsDriveExecutor(display) if mode == "drive" else None
+    if mode == "drive":
+        if executor and executor.available:
+            print("[drive] Real Windows mouse/keyboard execution enabled via Freefall WindowsBackend.")
+        else:
+            print("[drive] WARNING: Freefall WindowsBackend unavailable; falling back to visual-only.", file=sys.stderr)
+
+    state = BridgeState(
+        display=display,
+        mode=mode,
+        eye=eye,
+        interactive=interactive,
+        executor=executor,
+    )
 
     while True:
         ws = MinimalWebSocketClient(ws_url)
+        stop = threading.Event()
         try:
-            print(f"[bridge] Connecting to Freefall at {ws_url} (mode={mode})...")
+            print(f"[bridge] Connecting to Freefall at {ws_url} (mode={mode}, capture={capture})...")
             ws.connect()
             ws.send_json(build_session_create(display, mode=mode))
+            cx, cy = get_cursor_pos()
+            ws.send_json(
+                {
+                    "type": "client.state",
+                    "data": {
+                        "held": [],
+                        "frontmost_app": None,
+                        "pointer": {"x": cx, "y": cy},
+                        "drive_consent": mode == "drive",
+                    },
+                }
+            )
+            if capture:
+                _start_screen_streamer(ws, state, stop, fps=fps)
+                # Give Freefall one frame before sending an initial request.
+                if send_text:
+                    time.sleep(0.6)
             if send_text:
                 ws.send_json({"type": "input.text.append", "data": {"text": send_text}})
                 ws.send_json({"type": "input.audio.end", "data": {}})
+                print(f"[you] -> {send_text}")
+            if interactive and sys.stdin.isatty():
+                print("[bridge] Type a command anytime (even mid-task) and press Enter. Type /quit to exit.")
+                _start_stdin_steer(ws, stop)
 
-            while True:
+            while not stop.is_set():
                 msg = ws.recv_message()
                 if msg is None:
                     print("[bridge] Freefall closed the session.")
@@ -553,6 +812,7 @@ def run_bridge(
         except OSError as exc:
             print(f"[bridge] Connection error: {exc}", file=sys.stderr)
         finally:
+            stop.set()
             ws.close()
 
         if once:
@@ -562,7 +822,7 @@ def run_bridge(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Non-invasive bridge connecting Freefall to ITACHI Spatial's logo & cursor."
+        description="Non-invasive bridge connecting Freefall to ITACHI Spatial's logo, cursor, screen, and input."
     )
     parser.add_argument("--url", default=DEFAULT_WS_URL, help=f"Freefall WebSocket URL (default: {DEFAULT_WS_URL})")
     parser.add_argument(
@@ -579,6 +839,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--send", dest="send_text", default=None, help="Send one initial text request to Freefall")
     parser.add_argument("--once", action="store_true", help="Exit after one connection attempt instead of retrying")
+    parser.add_argument("--no-capture", action="store_true", help="Disable live Windows screen streaming")
+    parser.add_argument("--fps", type=float, default=2.0, help="Screen capture frame rate (default: 2.0)")
+    parser.add_argument("--interactive", action="store_true", help="Enable live mid-task keyboard command steering")
     parser.add_argument(
         "--demo-point",
         nargs=2,
@@ -604,6 +867,9 @@ def main(argv: list[str] | None = None) -> int:
         eye=args.eye,
         send_text=args.send_text,
         once=args.once,
+        capture=not args.no_capture,
+        fps=args.fps,
+        interactive=args.interactive,
     )
 
 

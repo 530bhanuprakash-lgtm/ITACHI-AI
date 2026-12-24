@@ -15,6 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bridge
+import consent
+import tempfile
 
 
 def _recv_exact(sock: socket.socket, n: int) -> bytes:
@@ -213,6 +215,30 @@ class TestLoopbackWebSocketEndToEnd(unittest.TestCase):
         self.assertEqual(received[1]["type"], "computer.command.results")
         self.assertIn("eye.sharingan", pipe_cmds)
         self.assertIn("point 100.0 200.0 0", pipe_cmds)
+
+
+class TestConsentGate(unittest.TestCase):
+    def test_prompts_once_and_reasks_on_new_provider_or_drive(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "freefall-consent.json"
+            ok, _ = consent.check_consent("gemini:2.5-flash", "dry-run", path=p, ask=lambda _: "n")
+            self.assertFalse(ok)
+            ok, _ = consent.check_consent("gemini:2.5-flash", "dry-run", path=p, ask=lambda _: "y")
+            self.assertTrue(ok)
+            # Same provider + dry-run does NOT re-ask.
+            asked = []
+            ok, reason = consent.check_consent(
+                "gemini:2.5-flash", "dry-run", path=p, ask=lambda q: (asked.append(q), "n")[1]
+            )
+            self.assertTrue(ok)
+            self.assertEqual(asked, [])
+            self.assertEqual(reason, "previously accepted")
+            # Elevating to drive mode DOES re-ask for keyboard/mouse access.
+            ok, _ = consent.check_consent("gemini:2.5-flash", "drive", path=p, ask=lambda _: "y")
+            self.assertTrue(ok)
+            # Switching provider DOES re-ask.
+            ok, _ = consent.check_consent("openai:gpt-5", "drive", path=p, ask=lambda _: "n")
+            self.assertFalse(ok)
 
 
 if __name__ == "__main__":

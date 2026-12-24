@@ -117,12 +117,41 @@ public sealed partial class Memory(Db db, EventLog events, IClock clock)
         return ok;
     }
 
-    public List<(Entity Entity, Fact Fact)> Search(string query, int limit = 8)
+    public List<(Entity Entity, Fact Fact)> Search(string query, int limit = 8, bool includeExpired = false)
     {
         var terms = Norm(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => t.Length > 1).Take(12).Select(t => $"\"{t}\"*").ToArray();
         if (terms.Length == 0) return [];
-        return [.. db.Query("SELECT f.* FROM facts_fts x JOIN facts f ON f.id=x.id WHERE facts_fts MATCH $q AND f.replaced_by IS NULL ORDER BY bm25(facts_fts) LIMIT $limit",
-            new { q = string.Join(" OR ", terms), limit }, MapF).Select(f => (ById(f.Entity)!, f))];
+        var now = clock.Now;
+        var rows = db.Query("SELECT f.* FROM facts_fts x JOIN facts f ON f.id=x.id WHERE facts_fts MATCH $q AND f.replaced_by IS NULL ORDER BY bm25(facts_fts) LIMIT $limit",
+            new { q = string.Join(" OR ", terms), limit = limit * 2 }, MapF);
+        var results = new List<(Entity, Fact)>(Math.Min(limit, rows.Count));
+        foreach (var f in rows)
+        {
+            if (!includeExpired && f.Stale(now)) continue;
+            var e = ById(f.Entity);
+            if (e == null) continue;
+            results.Add((e, f));
+            if (results.Count >= limit) break;
+        }
+        return results;
+    }
+
+    /// <summary>Rebuilds the FTS5 search index from active facts so search stays consistent after crashes or imports.</summary>
+    public int RepairIndex()
+    {
+        var rebuilt = 0;
+        db.Tx(() =>
+        {
+            db.Exec("DELETE FROM facts_fts");
+            var active = db.Query("SELECT f.id, COALESCE(e.name, '') AS ename, f.key, f.value FROM facts f LEFT JOIN entities e ON e.id=f.entity WHERE f.replaced_by IS NULL",
+                null, r => (Id: r.Str("id"), Text: $"{r.Str("ename")} {r.Str("key")} {r.Str("value")}"));
+            foreach (var row in active)
+            {
+                db.Exec("INSERT INTO facts_fts(id,text) VALUES($id,$text)", new { id = row.Id, text = row.Text });
+                rebuilt++;
+            }
+        });
+        return rebuilt;
     }
 
     public string Export()

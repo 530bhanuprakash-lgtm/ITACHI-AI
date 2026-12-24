@@ -8,6 +8,9 @@ public sealed class Db : IDisposable
     readonly SqliteConnection _c;
     readonly Lock _gate = new();
     int _depth;
+    bool _disposed;
+
+    public bool IsDisposed { get { lock (_gate) return _disposed; } }
 
     public Db(string path)
     {
@@ -44,13 +47,31 @@ public sealed class Db : IDisposable
         _ => v,
     };
 
-    public int Exec(string sql, object? args = null) { lock (_gate) { using var c = Cmd(sql, args); return c.ExecuteNonQuery(); } }
-    public object? Scalar(string sql, object? args = null) { lock (_gate) { using var c = Cmd(sql, args); var r = c.ExecuteScalar(); return r is DBNull ? null : r; } }
+    public int Exec(string sql, object? args = null)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _c.State != System.Data.ConnectionState.Open) return 0;
+            using var c = Cmd(sql, args);
+            return c.ExecuteNonQuery();
+        }
+    }
+    public object? Scalar(string sql, object? args = null)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _c.State != System.Data.ConnectionState.Open) return null;
+            using var c = Cmd(sql, args);
+            var r = c.ExecuteScalar();
+            return r is DBNull ? null : r;
+        }
+    }
 
     public List<T> Query<T>(string sql, object? args, Func<Row, T> map)
     {
         lock (_gate)
         {
+            if (_disposed || _c.State != System.Data.ConnectionState.Open) return [];
             using var c = Cmd(sql, args);
             using var r = c.ExecuteReader();
             var row = new Row(r);
@@ -60,24 +81,48 @@ public sealed class Db : IDisposable
         }
     }
 
+    public bool QuickCheck()
+    {
+        try
+        {
+            var r = Scalar("PRAGMA quick_check")?.ToString();
+            return string.Equals(r, "ok", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     public void Tx(Action work)
     {
         lock (_gate)
         {
+            if (_disposed || _c.State != System.Data.ConnectionState.Open) return;
             if (_depth++ == 0) Exec("BEGIN IMMEDIATE");
             var ok = false;
             try { work(); ok = true; }
-            finally { if (--_depth == 0) Exec(ok ? "COMMIT" : "ROLLBACK"); }
+            finally
+            {
+                if (--_depth == 0)
+                {
+                    if (ok) Exec("COMMIT");
+                    else { try { Exec("ROLLBACK"); } catch { /* SQLite may already have rolled back */ } }
+                }
+            }
         }
     }
 
     public void BackupTo(string file)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        lock (_gate) { using var d = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString()); d.Open(); _c.BackupDatabase(d); }
+        lock (_gate)
+        {
+            if (_disposed || _c.State != System.Data.ConnectionState.Open) return;
+            using var d = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+            d.Open();
+            _c.BackupDatabase(d);
+        }
     }
 
-    public void Dispose() { lock (_gate) _c.Dispose(); }
+    public void Dispose() { lock (_gate) { if (_disposed) return; _disposed = true; _c.Dispose(); } }
 }
 
 public sealed class Row(SqliteDataReader r)

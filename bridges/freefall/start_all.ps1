@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$HostAddr = "127.0.0.1",
     [int]$Port = 8765,
     [string]$Provider = "fake:demo",
@@ -8,7 +8,9 @@
     [ValidateSet("", "sharingan", "original")]
     [string]$Eye = "",
     [string]$Send = "",
-    [switch]$NoItachi
+    [switch]$NoItachi,
+    [switch]$Yes,
+    [switch]$OpenSettings
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,6 +18,7 @@ $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $FreefallExe = Join-Path $RepoRoot "vendor\freefall\.venv\Scripts\freefall.exe"
 $FreefallPy = Join-Path $RepoRoot "vendor\freefall\.venv\Scripts\python.exe"
 $BridgePy = Join-Path $PSScriptRoot "bridge.py"
+$ConsentPy = Join-Path $PSScriptRoot "consent.py"
 $WsUrl = "ws://${HostAddr}:${Port}/v1/session"
 
 $SetupPs1 = Join-Path $PSScriptRoot "setup.ps1"
@@ -38,6 +41,21 @@ function Stop-Owned {
 }
 
 try {
+    # 0. First-run permission consent gate (screen + keyboard/mouse for drive mode).
+    $consentArgs = @($ConsentPy, "--provider", $Provider, "--mode", $Mode)
+    if ($Yes) { $consentArgs += "--yes" }
+    & $FreefallPy @consentArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "Permission declined. Nothing was captured or executed."
+    }
+
+    if ($OpenSettings) {
+        $settingsExe = Join-Path $RepoRoot "EXE\Portable\OpenSettings.exe"
+        if (Test-Path $settingsExe) {
+            Start-Process -FilePath $settingsExe
+        }
+    }
+
     # 1. Start ITACHI Spatial if not already running (optional).
     if (-not $NoItachi) {
         $existingItachi = Get-Process -Name "ItachiSpatial" -ErrorAction SilentlyContinue
@@ -90,7 +108,7 @@ try {
     # 3. Connect bridge -> ITACHI Spatial's own cursor & Oculus eye logo.
     Write-Host "[3/3] Starting Freefall <-> ITACHI Spatial bridge ($WsUrl, mode=$Mode)" -ForegroundColor Cyan
     Write-Host "      Press Ctrl+C to stop cleanly." -ForegroundColor DarkGray
-    $bridgeArgs = @($BridgePy, "--url", $WsUrl, "--mode", $Mode)
+    $bridgeArgs = @($BridgePy, "--url", $WsUrl, "--mode", $Mode, "--interactive")
     if ($Eye -ne "") { $bridgeArgs += @("--eye", $Eye) }
     if ($Send -ne "") { $bridgeArgs += @("--send", $Send) }
 
